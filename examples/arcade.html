@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>MARK-03 · Arcade</title>
+<style>
+body{background:#000;margin:0}
+        #game-ui{
+            position:fixed;
+            inset:0;
+            z-index:1000000;
+            display:none;
+            flex-direction:column;
+            box-sizing:border-box;
+            padding:clamp(16px,3vh,34px) clamp(16px,4vw,56px);
+            color:#d8fdff;
+            font-family:'Segoe UI',Arial,sans-serif;
+            background:radial-gradient(ellipse at 50% 32%,rgba(0,92,130,.32),transparent 55%),rgba(0,5,12,.96);
+            overflow:hidden;
+            touch-action:manipulation;
+        }
+        #game-ui.visible{display:flex;}
+        .game-header{display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:2;}
+        .game-selectors{display:flex;justify-content:center;gap:10px;padding:8px 0 2px;z-index:2;}
+        .game-selectors button{border:1px solid rgba(121,248,255,.38);border-radius:999px;padding:8px 15px;background:rgba(8,34,48,.72);color:#bcefff;font-weight:700;}
+        .game-selectors button.selected{background:rgba(25,154,177,.58);border-color:#7dfaff;box-shadow:0 0 16px rgba(77,240,255,.25);}
+        .game-title{margin:0;color:#79f8ff;font-size:clamp(18px,3vw,34px);letter-spacing:.12em;text-shadow:0 0 18px rgba(0,220,255,.45);}
+        .game-close,.game-action{
+            border:1px solid rgba(121,248,255,.58);border-radius:999px;background:rgba(8,34,48,.86);color:#c8fcff;
+            padding:10px 18px;font-weight:700;font-size:15px;cursor:pointer;touch-action:manipulation;
+        }
+        .game-scoreboard{display:flex;justify-content:center;gap:clamp(18px,6vw,84px);padding:14px 0;font:700 clamp(13px,1.8vw,19px)/1.2 monospace;color:#9efbff;z-index:2;}
+        .game-scoreboard strong{color:white;font-size:1.2em;}
+        #game-field{
+            position:relative;flex:1;min-height:180px;overflow:hidden;border:1px solid rgba(121,248,255,.24);border-radius:24px;
+            background:radial-gradient(ellipse at 50% 100%,rgba(0,115,168,.2),transparent 60%),linear-gradient(180deg,rgba(0,17,32,.5),rgba(0,4,12,.82));
+            box-shadow:inset 0 0 50px rgba(0,194,255,.08),0 0 30px rgba(0,155,255,.08);touch-action:manipulation;
+        }
+        #game-field::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;background-image:radial-gradient(#b4faff 1px,transparent 1.5px);background-size:53px 47px;}
+        #pong-field{display:none;position:relative;flex:1;min-height:180px;overflow:hidden;border:1px solid rgba(121,248,255,.3);border-radius:24px;background:radial-gradient(ellipse at 50% 50%,rgba(0,154,199,.2),transparent 72%),linear-gradient(180deg,rgba(5,49,68,.8),rgba(0,9,22,.9));box-shadow:inset 0 0 55px rgba(0,194,255,.1),0 0 30px rgba(0,155,255,.08);touch-action:none;}
+        #pong-field.active{display:block;}
+        .pong-center-line{position:absolute;left:0;right:0;top:50%;border-top:2px dashed rgba(134,249,255,.25);}
+        .pong-net{position:absolute;left:0;right:0;top:50%;height:8px;transform:translateY(-50%);background:repeating-linear-gradient(90deg,rgba(139,248,255,.5) 0 3px,transparent 3px 13px);border-block:1px solid rgba(139,248,255,.45);}
+        .pong-paddle{position:absolute;width:clamp(86px,12vw,150px);height:clamp(15px,2.2vh,24px);left:50%;transform:translateX(-50%);border-radius:999px;background:linear-gradient(90deg,#59ddeb,#f6ffff,#59ddeb);box-shadow:0 0 18px rgba(111,252,255,.75);transition:left .06s linear;}
+        #pong-cpu{top:15%;background:linear-gradient(90deg,#638dff,#dffaff,#638dff);}
+        #pong-player{bottom:8%;}
+        .pong-robot-face{position:absolute;top:3%;left:50%;display:flex;gap:clamp(8px,1.4vw,16px);transform:translateX(-50%);align-items:center;}
+        .pong-robot-eye{width:clamp(13px,1.8vw,21px);height:clamp(17px,2.2vh,24px);border-radius:50% 50% 46% 46%;background:#7afaff;box-shadow:0 0 12px 4px rgba(77,244,255,.55);animation:pongBlink 4.4s ease-in-out infinite;}
+        .pong-robot-eye:nth-child(2){animation-delay:.12s;}
+        @keyframes pongBlink{0%,43%,48%,100%{transform:scaleY(1)}45%,46%{transform:scaleY(.12)}}
+        #pong-ball{position:absolute;left:50%;top:50%;width:clamp(15px,2vh,23px);height:clamp(15px,2vh,23px);border-radius:50%;transform:translate(-50%,-50%);background:#f5ffff;box-shadow:0 0 22px 5px #62f6ff;}
+        .pong-hit{animation:pongHit .18s ease-out;}
+        @keyframes pongHit{50%{filter:brightness(2.5);transform:translateX(-50%) scale(1.3);}}
+        .pong-hand-status{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);padding:8px 13px;border-radius:999px;background:rgba(0,12,22,.72);color:#bdfbff;font-size:clamp(11px,1.3vw,15px);white-space:nowrap;}
+        .game-target{position:absolute;z-index:2;width:clamp(52px,7vw,78px);height:clamp(52px,7vw,78px);border:0;border-radius:50%;font-size:clamp(26px,4vw,42px);cursor:pointer;touch-action:manipulation;box-shadow:0 0 18px currentColor;animation:targetIn .18s ease-out, targetDrift 1.7s ease-in-out forwards;}
+        .game-target.star{color:#a8ffff;background:radial-gradient(circle,#fff 0 12%,#7dfaff 35%,rgba(0,178,255,.34) 72%,transparent 74%);}
+        .game-target.decoy{color:#ff9f9f;background:radial-gradient(circle,#fff 0 10%,#ff536a 38%,rgba(190,10,44,.34) 72%,transparent 74%);}
+        .game-target.hit{pointer-events:none;animation:targetHit .24s ease-out forwards;}
+        .game-shot{position:absolute;z-index:1;height:3px;transform-origin:left center;background:#c8ffff;box-shadow:0 0 9px 3px #39eaff;animation:shotFlash .18s ease-out forwards;pointer-events:none;}
+        @keyframes targetIn{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:scale(1)}}
+        @keyframes targetDrift{0%,100%{translate:0 0}50%{translate:10px -12px}}
+        @keyframes targetHit{to{opacity:0;transform:scale(1.6)}}
+        @keyframes shotFlash{to{opacity:0}}
+        .game-footer{text-align:center;padding:12px 6px 0;color:rgba(205,248,255,.72);font-size:clamp(12px,1.4vw,16px);}
+        .game-overlay-card{position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);width:min(86%,520px);box-sizing:border-box;padding:clamp(20px,4vw,38px);border:1px solid rgba(121,248,255,.45);border-radius:24px;background:rgba(0,17,29,.94);text-align:center;box-shadow:0 0 50px rgba(0,185,255,.18);}
+        .game-overlay-card h2{margin:0 0 12px;color:#a4fbff;font-size:clamp(20px,3vw,32px);}
+        .game-overlay-card p{line-height:1.5;color:rgba(222,250,255,.8);}
+        .game-action{margin-top:8px;background:linear-gradient(135deg,#08799a,#174b82);padding:12px 24px;}
+#game-ui{overflow:auto}
+.game-overlay-card{top:58%;max-height:68%;overflow:auto}
+@media(max-height:480px){.game-overlay-card{padding:12px} .game-header{display:none} .game-footer{display:none}}
+</style>
+</head>
+<body>
+<section id="game-ui" class="visible" aria-label="MARK-03 games">
+    <header class="game-header">
+        <h1 class="game-title" id="game-title">MARK-03 STAR DEFENDER</h1>
+    </header>
+    <div class="game-selectors" role="group" aria-label="Choose a game">
+        <button id="game-select-stars" class="selected" type="button">Star Defender</button>
+        <button id="game-select-pong" type="button">Palm Pong</button>
+    </div>
+    <div class="game-scoreboard" aria-live="polite">
+        <span id="game-player-label">SCORE</span> <strong id="game-score">0</strong>
+        <span>TIME <strong id="game-time">30</strong></span>
+        <span id="game-opponent-label">BEST</span> <strong id="game-best">0</strong>
+    </div>
+    <div id="game-field" role="application" aria-label="Tap the glowing stars. Avoid red decoys.">
+    </div>
+    <div id="pong-field" role="application" aria-label="Palm Pong. Drag or move the pointer to control the lower paddle.">
+        <div class="pong-center-line"></div><div class="pong-net"></div>
+        <div class="pong-robot-face" aria-label="MARK-03 watching the rally"><span class="pong-robot-eye"></span><span class="pong-robot-eye"></span></div>
+        <div id="pong-cpu" class="pong-paddle"></div><div id="pong-player" class="pong-paddle"></div>
+        <div id="pong-ball"></div><div id="pong-hand-status" class="pong-hand-status">Move the pointer or drag to steer</div>
+    </div>
+    <div class="game-overlay-card" id="game-intro">
+        <h2 id="game-intro-title">Help MARK-03 protect the starfield!</h2>
+        <p id="game-intro-copy">Tap the glowing blue stars to zap them. Avoid red glitches. You have 30 seconds.</p>
+        <button class="game-action" id="game-start" type="button">Start game</button>
+    </div>
+    <div class="game-overlay-card" id="game-over" style="display:none;">
+        <h2 id="game-over-title">Nice aim!</h2>
+        <p id="game-over-copy">MARK-03 is impressed.</p>
+        <button class="game-action" id="game-restart" type="button">Play again</button>
+    </div>
+    <div class="game-footer" id="game-footer">Blue star = +10 · Red glitch = −5 · Build a streak for bonus points</div>
+</section>
+<script>
+    const gameUI = document.getElementById("game-ui");
+    const gameField = document.getElementById("game-field");
+    const pongField = document.getElementById("pong-field");
+    const gameIntro = document.getElementById("game-intro");
+    const gameOver = document.getElementById("game-over");
+    const gameScoreText = document.getElementById("game-score");
+    const gameTimeText = document.getElementById("game-time");
+    const gameBestText = document.getElementById("game-best");
+    const pongPlayer = document.getElementById("pong-player");
+    const pongCpu = document.getElementById("pong-cpu");
+    const pongBall = document.getElementById("pong-ball");
+    const pongHandStatus = document.getElementById("pong-hand-status");
+    let gameType = "stars";
+    let gameActive = false;
+    let gameScore = 0;
+    let pongCpuScore = 0;
+    let gameCombo = 0;
+    let gameSecondsLeft = 30;
+    let gameClockTimer = null;
+    let gameSpawnTimer = null;
+    let gameBest = 0;
+    let pongFrame = null;
+    let pongLastFrameAt = 0;
+    let pongPausedUntil = 0;
+    let pongBallX = .5, pongBallY = .5, pongVelocityX = .31, pongVelocityY = .52;
+    let pongPlayerX = .5, pongPlayerTargetX = .5, pongCpuX = .5, pongHandLastSeenAt = 0;
+    const gameTargetExpiry = new Map();
+
+    if (gameBestText) gameBestText.textContent = String(gameBest);
+    function clearGameTimers() {
+        if (gameClockTimer) clearInterval(gameClockTimer);
+        if (gameSpawnTimer) clearInterval(gameSpawnTimer);
+        if (pongFrame) cancelAnimationFrame(pongFrame);
+        gameClockTimer = gameSpawnTimer = pongFrame = null;
+        gameTargetExpiry.forEach(timer => clearTimeout(timer));
+        gameTargetExpiry.clear();
+    }
+
+    function clearGameField() {
+        if (gameField) gameField.querySelectorAll(".game-target, .game-shot").forEach(node => node.remove());
+        gameTargetExpiry.forEach(timer => clearTimeout(timer));
+        gameTargetExpiry.clear();
+    }
+    function updateArcadeScore() {
+        if (gameScoreText) gameScoreText.textContent = String(gameScore);
+        if (gameTimeText) gameTimeText.textContent = String(gameSecondsLeft);
+        if (gameBestText) gameBestText.textContent = String(gameType === "pong" ? pongCpuScore : gameBest);
+    }
+
+    function selectGame(type) {
+        if (gameActive) {
+            gameActive = false;
+            clearGameTimers();
+            clearGameField();
+        }
+        gameType = type === "pong" ? "pong" : "stars";
+        const pong = gameType === "pong";
+        document.getElementById("game-select-stars").classList.toggle("selected", !pong);
+        document.getElementById("game-select-pong").classList.toggle("selected", pong);
+        document.getElementById("game-title").textContent = pong ? "MARK-03 PALM PONG" : "MARK-03 STAR DEFENDER";
+        document.getElementById("game-player-label").textContent = pong ? "YOU" : "SCORE";
+        document.getElementById("game-opponent-label").textContent = pong ? "MARK-03" : "BEST";
+        document.getElementById("game-footer").textContent = pong
+            ? "Drag or move the pointer to steer. Return the glowing ball past MARK-03 to score."
+            : "Blue star = +10 · Red glitch = −5 · Build a streak for bonus points";
+        gameField.style.display = pong ? "none" : "block";
+        pongField.classList.toggle("active", pong);
+        document.getElementById("game-intro-title").textContent = pong ? "Ready for a rally?" : "Help MARK-03 protect the starfield!";
+        document.getElementById("game-intro-copy").textContent = pong
+            ? "Drag or move the pointer to slide your paddle. First to 7 points or highest score after 45 seconds wins."
+            : "Tap the glowing blue stars to zap them. Avoid red glitches. You have 30 seconds.";
+        gameSecondsLeft = pong ? 45 : 30;
+        gameScore = 0;
+        pongCpuScore = 0;
+        updateArcadeScore();
+        gameIntro.style.display = "block";
+        gameOver.style.display = "none";
+    }
+    function startArcadeGame() {
+        if (!gameUI || !gameIntro) return;
+        clearGameTimers();
+        clearGameField();
+        gameActive = true;
+        gameScore = 0;
+        pongCpuScore = 0;
+        gameCombo = 0;
+        gameSecondsLeft = gameType === "pong" ? 45 : 30;
+        gameIntro.style.display = "none";
+        gameOver.style.display = "none";
+        updateArcadeScore();
+        if (gameType === "pong") {
+            resetPongBall(1);
+            pongLastFrameAt = 0;
+            pongFrame = requestAnimationFrame(pongFrameStep);
+        } else {
+            spawnArcadeTarget();
+            gameSpawnTimer = setInterval(spawnArcadeTarget, 850);
+        }
+        gameClockTimer = setInterval(() => {
+            if (!gameActive) return;
+            gameSecondsLeft -= 1;
+            updateArcadeScore();
+            if (gameSecondsLeft <= 0) finishArcadeGame();
+        }, 1000);
+    }
+
+    function spawnArcadeTarget() {
+        if (!gameActive || gameType !== "stars" || !gameField || gameField.querySelectorAll(".game-target").length >= 5) return;
+        const bounds = gameField.getBoundingClientRect();
+        const target = document.createElement("button");
+        const isDecoy = Math.random() < 0.16;
+        target.type = "button";
+        target.className = `game-target ${isDecoy ? "decoy" : "star"}`;
+        target.textContent = isDecoy ? "✕" : "✦";
+        target.setAttribute("aria-label", isDecoy ? "Red glitch decoy" : "Glowing star target");
+        const diameter = Math.min(78, Math.max(52, bounds.width * 0.07));
+        target.style.left = `${Math.max(8, Math.random() * Math.max(1, bounds.width - diameter - 16))}px`;
+        target.style.top = `${Math.max(8, Math.random() * Math.max(1, bounds.height - diameter - 16))}px`;
+        gameField.appendChild(target);
+        const expiry = setTimeout(() => { gameTargetExpiry.delete(target); target.remove(); }, 3200);
+        gameTargetExpiry.set(target, expiry);
+    }
+
+    function fireArcadeShot(target) {
+        const fieldBounds = gameField.getBoundingClientRect();
+        const targetBounds = target.getBoundingClientRect();
+        const startX = fieldBounds.width / 2, startY = fieldBounds.height - 10;
+        const endX = targetBounds.left - fieldBounds.left + targetBounds.width / 2;
+        const endY = targetBounds.top - fieldBounds.top + targetBounds.height / 2;
+        const shot = document.createElement("div");
+        shot.className = "game-shot";
+        shot.style.left = `${startX}px`; shot.style.top = `${startY}px`;
+        shot.style.width = `${Math.hypot(endX - startX, endY - startY)}px`;
+        shot.style.transform = `rotate(${Math.atan2(endY - startY, endX - startX)}rad)`;
+        gameField.appendChild(shot);
+        setTimeout(() => shot.remove(), 220);
+    }
+
+    function resetPongBall(direction = Math.random() < .5 ? -1 : 1) {
+        pongBallX = .5; pongBallY = .5;
+        pongVelocityX = (Math.random() - .5) * .56;
+        pongVelocityY = .58 * direction;
+        pongPausedUntil = performance.now() + 520;
+        if (pongBall) { pongBall.style.left = "50%"; pongBall.style.top = "50%"; }
+    }
+
+    function updatePongHand(x, visible) {
+        if (!gameActive || gameType !== "pong") return;
+        if (!visible) return;
+        const position = Number(x);
+        if (!Number.isFinite(position)) return;
+        pongPlayerTargetX = Math.max(.08, Math.min(.92, position));
+        pongHandLastSeenAt = Date.now();
+        if (pongHandStatus) pongHandStatus.textContent = "Hand tracked · move left or right";
+    }
+    window.onAndroidHand = updatePongHand;
+
+    function pongFrameStep(timestamp) {
+        if (!gameActive || gameType !== "pong") return;
+        const bounds = pongField.getBoundingClientRect();
+        const dt = Math.min(.05, pongLastFrameAt ? (timestamp - pongLastFrameAt) / 1000 : 0);
+        pongLastFrameAt = timestamp;
+        pongPlayerX += (pongPlayerTargetX - pongPlayerX) * Math.min(1, dt * 16);
+        if (Date.now() - pongHandLastSeenAt > 1200 && pongHandStatus) {
+            pongHandStatus.textContent = "Move the pointer or drag to steer";
+        }
+        if (timestamp >= pongPausedUntil && bounds.width > 0 && bounds.height > 0) {
+            pongBallX += pongVelocityX * dt;
+            pongBallY += pongVelocityY * dt;
+            if (pongBallX < .025 || pongBallX > .975) { pongBallX = Math.max(.025, Math.min(.975, pongBallX)); pongVelocityX *= -1; }
+
+            const cpuStep = Math.max(-.48 * dt, Math.min(.48 * dt, pongBallX - pongCpuX));
+            pongCpuX = Math.max(.08, Math.min(.92, pongCpuX + cpuStep));
+            if (pongBallY < .105) {
+                if (Math.abs(pongBallX - pongCpuX) < .14) {
+                    pongVelocityY = Math.abs(pongVelocityY) * 1.025;
+                    pongVelocityX += (pongBallX - pongCpuX) * .72;
+                    pongCpu.classList.remove("pong-hit"); void pongCpu.offsetWidth; pongCpu.classList.add("pong-hit");
+                } else {
+                    gameScore += 1; updateArcadeScore();
+                    if (gameScore >= 7) { finishArcadeGame(); return; }
+                    resetPongBall(1);
+                }
+            } else if (pongBallY > .895) {
+                if (Math.abs(pongBallX - pongPlayerX) < .15) {
+                    pongVelocityY = -Math.abs(pongVelocityY) * 1.025;
+                    pongVelocityX += (pongBallX - pongPlayerX) * .72;
+                    pongPlayer.classList.remove("pong-hit"); void pongPlayer.offsetWidth; pongPlayer.classList.add("pong-hit");
+                } else {
+                    pongCpuScore += 1; updateArcadeScore();
+                    if (pongCpuScore >= 7) { finishArcadeGame(); return; }
+                    resetPongBall(-1);
+                }
+            }
+        }
+        pongPlayer.style.left = `${pongPlayerX * 100}%`;
+        pongCpu.style.left = `${pongCpuX * 100}%`;
+        pongBall.style.left = `${pongBallX * 100}%`;
+        pongBall.style.top = `${pongBallY * 100}%`;
+        pongFrame = requestAnimationFrame(pongFrameStep);
+    }
+
+    function finishArcadeGame() {
+        if (!gameActive) return;
+        gameActive = false;
+        clearGameTimers();
+        clearGameField();
+        if (gameType === "stars" && gameScore > gameBest) {
+            gameBest = gameScore;
+        }
+        updateArcadeScore();
+        if (gameType === "pong") {
+            document.getElementById("game-over-title").textContent = gameScore > pongCpuScore ? "You win the rally!" : gameScore < pongCpuScore ? "MARK-03 takes this round!" : "A perfect draw!";
+            document.getElementById("game-over-copy").textContent = `You ${gameScore} · MARK-03 ${pongCpuScore}. Ready for a rematch?`;
+        } else {
+            document.getElementById("game-over-title").textContent = gameScore >= 150 ? "Star guardian!" : "Nice aim!";
+            document.getElementById("game-over-copy").textContent = `MARK-03 scored a ${gameScore}-point run with you.`;
+        }
+        gameOver.style.display = "block";
+    }
+
+    if (gameField) gameField.addEventListener("click", event => {
+        const target = event.target.closest(".game-target");
+        if (!gameActive || gameType !== "stars" || !target || !gameField.contains(target)) return;
+        const expiry = gameTargetExpiry.get(target);
+        if (expiry) clearTimeout(expiry);
+        gameTargetExpiry.delete(target);
+        fireArcadeShot(target); target.classList.add("hit"); setTimeout(() => target.remove(), 230);
+        if (target.classList.contains("decoy")) {
+            gameScore = Math.max(0, gameScore - 5); gameCombo = 0;
+        } else {
+            gameCombo += 1; gameScore += 10 + (gameCombo % 4 === 0 ? 5 : 0);
+        }
+        updateArcadeScore();
+    });
+
+    if (pongField) {
+        pongField.addEventListener("pointermove", event => {
+            if (!gameActive || gameType !== "pong" || Date.now() - pongHandLastSeenAt < 1200) return;
+            const bounds = pongField.getBoundingClientRect();
+            pongPlayerTargetX = Math.max(.08, Math.min(.92, (event.clientX - bounds.left) / bounds.width));
+        });
+    }
+    document.getElementById("game-select-stars").onclick = () => selectGame("stars");
+    document.getElementById("game-select-pong").onclick = () => selectGame("pong");
+    document.getElementById("game-start").onclick = startArcadeGame;
+    document.getElementById("game-restart").onclick = startArcadeGame;
+    selectGame("stars");
+</script>
+</body>
+</html>

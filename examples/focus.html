@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>MARK-03 · Focus</title>
+<style>
+body{margin:0;display:grid;min-height:100vh;place-items:center;background:#030b11;color:#dfefef;font:16px system-ui;text-align:center}
+main{width:min(94vw,620px)}h1{letter-spacing:.1em;font-size:1rem;color:#6ffcff}
+p{color:#b3ccd6}label{display:inline-block;margin:.6em}
+input,button{accent-color:#6ffcff;font:inherit;color:inherit;border:1px solid #347381;border-radius:10px;background:#0d2532;padding:10px}
+button{cursor:pointer;margin:.4em}#pomodoro-ui{display:none;flex-direction:column;align-items:center;gap:10px;margin:24px 0}
+#pomo-timer{color:#6ffcff;font:700 clamp(54px,16vw,116px) monospace}
+</style>
+</head>
+<body>
+<main>
+<h1>MARK-03 / FOCUS</h1>
+<p>Simulate presence without a camera. Uncheck Face present to pause automatically after the next absence check.</p>
+<label>Hours <input type="number" id="pomoHours" value="1" min="1" max="12"></label>
+<label><input type="checkbox" id="present" checked> Face present</label>
+<label><input type="checkbox" id="pomodoroToggle"> Run timer</label>
+<section id="pomodoro-ui">
+<span id="pomo-left-text"></span><strong id="pomo-timer"></strong><span id="pomo-right-text"></span>
+<div><button id="pause">Pause</button><button id="resume">Resume</button></div>
+</section>
+</main>
+<script>
+    let lastMotionTime = Date.now();
+    setInterval(() => {
+        if (document.getElementById("present").checked) lastMotionTime = Date.now();
+    }, 250);
+    let pomodoroMode = false;
+    let pomodoroTimerId = null;
+    let pomoTimeLeft = 25 * 60;
+    let pomoState = 'focus';
+    let pomoIsPaused = false;
+    let pomoManualPause = false;
+    let totalPomoSecondsLeft = 0;
+
+    const pomodoroToggle = document.getElementById("pomodoroToggle");
+    const pomoHoursInput = document.getElementById("pomoHours");
+    const pomodoroUI = document.getElementById("pomodoro-ui");
+    const pomoTimerTxt = document.getElementById("pomo-timer");
+    const pomoLeftTxt = document.getElementById("pomo-left-text");
+    const pomoRightTxt = document.getElementById("pomo-right-text");
+
+    if (pomodoroToggle) {
+        pomodoroToggle.onchange = () => {
+            pomodoroMode = pomodoroToggle.checked;
+            if (pomodoroMode) {
+                startPomodoro();
+            } else {
+                stopPomodoro();
+            }
+        };
+    }
+
+    function startPomodoro() {
+        pomodoroMode = true;
+        if (pomodoroToggle) pomodoroToggle.checked = true;
+        document.body.classList.add("pomodoro-active");
+        pomodoroUI.style.display = "flex";
+        let hours = Math.max(1, Math.min(12, parseFloat(pomoHoursInput.value) || 1));
+        totalPomoSecondsLeft = hours * 3600;
+        pomoState = 'focus';
+        pomoTimeLeft = 25 * 60;
+        pomoIsPaused = false;
+        pomoManualPause = false;
+
+        updatePomoText();
+        if(pomodoroTimerId) clearInterval(pomodoroTimerId);
+        pomodoroTimerId = setInterval(pomoTick, 1000);
+
+    }
+
+    function stopPomodoro() {
+        pomodoroMode = false;
+        if (pomodoroToggle) pomodoroToggle.checked = false;
+        document.body.classList.remove("pomodoro-active");
+        pomodoroUI.style.display = "none";
+        pomoManualPause = false;
+        if (pomodoroTimerId) clearInterval(pomodoroTimerId);
+        pomodoroTimerId = null;
+    }
+
+    function pomoTick() {
+        if (pomoManualPause) return;
+        let timeSinceFace = Date.now() - lastMotionTime;
+
+        if (timeSinceFace > 1500) {
+            if (!pomoIsPaused) {
+                pomoIsPaused = true;
+                updatePomoText();
+            }
+            return;
+        } else {
+            if (pomoIsPaused) {
+                pomoIsPaused = false;
+                updatePomoText();
+            }
+        }
+
+        pomoTimeLeft--;
+        totalPomoSecondsLeft--;
+
+        if (totalPomoSecondsLeft <= 0) {
+            stopPomodoro();
+            return;
+        }
+
+        if (pomoTimeLeft <= 0) {
+            if (pomoState === 'focus') {
+                pomoState = 'break';
+                pomoTimeLeft = 5 * 60;
+            } else {
+                pomoState = 'focus';
+                pomoTimeLeft = 25 * 60;
+            }
+        }
+        updatePomoText();
+    }
+
+    function updatePomoText() {
+        let m = Math.floor(pomoTimeLeft / 60).toString().padStart(2, '0');
+        let s = (pomoTimeLeft % 60).toString().padStart(2, '0');
+        pomoTimerTxt.innerText = `${m}:${s}`;
+
+        if (!pomoIsPaused) {
+            if (pomoState === 'focus') {
+                pomoLeftTxt.innerText = "POMODORO FOCUS SESSION";
+                pomoRightTxt.innerText = "NEXT: SHORT BREAK (05:00)";
+            } else {
+                pomoLeftTxt.innerText = "SHORT BREAK";
+                pomoRightTxt.innerText = "NEXT: FOCUS SESSION (25:00)";
+            }
+            pomoTimerTxt.style.opacity = "1";
+        } else {
+            pomoLeftTxt.innerText = pomoManualPause ? "PAUSED" : "PAUSED - FACE LOST";
+            pomoTimerTxt.style.opacity = "0.4";
+        }
+    }
+
+    function pausePomodoro() {
+        if (!pomodoroMode) return;
+        pomoManualPause = true;
+        pomoIsPaused = true;
+        updatePomoText();
+    }
+
+    function resumePomodoro() {
+        if (!pomodoroMode) {
+            startPomodoro();
+            return;
+        }
+        pomoManualPause = false;
+        lastMotionTime = Date.now();
+        pomoIsPaused = false;
+        updatePomoText();
+    }
+    document.getElementById("pause").onclick = pausePomodoro;
+    document.getElementById("resume").onclick = resumePomodoro;
+</script>
+</body>
+</html>
